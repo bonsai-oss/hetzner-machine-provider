@@ -109,7 +109,8 @@ func Prepare(client *hcloud.Client, options PrepareOptions, params VMParams) err
 	}
 
 	fmt.Printf(
-		"\t\tType:  %+v [%s]\n\t\tImage: %+v\n",
+		"\t\tLocation: %+v\n\t\tType:     %+v [%s]\n\t\tImage:    %+v\n",
+		params.Location,
 		serverType.Description,
 		determineArchitectureString(serverType.Architecture),
 		imageDisplayName,
