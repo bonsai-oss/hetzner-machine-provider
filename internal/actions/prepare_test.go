@@ -5,6 +5,8 @@ import (
 	"time"
 
 	"github.com/hetznercloud/hcloud-go/v2/hcloud"
+	"github.com/hetznercloud/hcloud-go/v2/hcloud/exp/mockutil"
+	"github.com/hetznercloud/hcloud-go/v2/hcloud/schema"
 	"github.com/stretchr/testify/assert"
 
 	"github.com/bonsai-oss/hetzner-machine-provider/internal/helper"
@@ -67,7 +69,38 @@ func TestGetServerClassification(t *testing.T) {
 }
 
 func TestGetAvailableServerTypesPerLocation(t *testing.T) {
-	t.Skip("TODO")
+	serverTypesResponse := schema.ServerTypeListResponse{ServerTypes: []schema.ServerType{
+		{ID: 1, Name: "cx23", Locations: []schema.ServerTypeLocation{{ID: 1, Name: "fsn1", Available: true}, {ID: 2, Name: "nbg1", Available: true}}},
+		{ID: 2, Name: "cax11", Locations: []schema.ServerTypeLocation{{ID: 2, Name: "nbg1", Available: true}}},
+		{ID: 3, Name: "cx22", Locations: []schema.ServerTypeLocation{{ID: 1, Name: "fsn1", Available: false}}},
+	}}
+
+	for _, testCase := range []struct {
+		name          string
+		location      string
+		expectedNames []string
+		expectedError string
+	}{
+		{name: "only server types available in the location", location: "fsn1", expectedNames: []string{"cx23"}},
+		{name: "all server types available in the location", location: "nbg1", expectedNames: []string{"cx23", "cax11"}},
+		{name: "unknown location", location: "hel1", expectedError: "no server types available in hel1"},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			server := mockutil.NewServer(t, []mockutil.Request{
+				{Method: "GET", Path: "/server_types?page=1&per_page=50", Status: 200, JSON: serverTypesResponse},
+			})
+			client := hcloud.NewClient(hcloud.WithEndpoint(server.URL))
+
+			serverTypes, err := getAvailableServerTypesByLocation(client, testCase.location)
+
+			if testCase.expectedError != "" {
+				assert.EqualError(t, err, testCase.expectedError)
+				return
+			}
+			assert.NoError(t, err)
+			assert.Equal(t, testCase.expectedNames, helper.Map(serverTypes, func(serverType *hcloud.ServerType) string { return serverType.Name }))
+		})
+	}
 }
 
 func TestImageSelection(t *testing.T) {

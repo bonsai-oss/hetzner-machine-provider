@@ -21,10 +21,18 @@ include:
   - { project: bonsai-oss/organization/automate/ci-templates, file: templates/release/kaniko.yml }
 
 integration test:
-  image: golang:1.24
+  image: golang:1.26
   stage: test
   needs:
     - go test
+  rules:
+    # keeps the default of branch and tag pipelines only; `go test` from the template does not exist in MR pipelines
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      when: never
+    # Hetzner has had no orderable cax server types since mid 2026
+    - if: $CUSTOM_ENV_HCLOUD_SERVER_ARCHITECTURE == "arm64"
+      allow_failure: true
+    - when: on_success
   variables:
     CUSTOM_ENV_HMP_SERVER_WAIT_DEADLINE: 10m
   parallel:
@@ -47,7 +55,7 @@ integration test:
         export KEY_NAME=hmp-ssh-key-${CI_JOB_ID}
         mkdir ~/.ssh ; ssh-keygen -t ed25519 -N "" -f ~/.ssh/id_ed25519
         hcloud ssh-key create --name $KEY_NAME --public-key-from-file ~/.ssh/id_ed25519.pub
-        hcloud server create --name hmp-snapshot-base-${CI_JOB_ID} --image debian-12 --type cpx11 --ssh-key $KEY_NAME
+        hcloud server create --name hmp-snapshot-base-${CI_JOB_ID} --image debian-12 --type cpx12 --ssh-key $KEY_NAME
         hcloud server create-image --type snapshot --label 'foo=bar' --label "job-id=${CI_JOB_ID}" hmp-snapshot-base-${CI_JOB_ID} --description "hmp-${CI_JOB_ID}"
       fi
   script:
@@ -65,7 +73,7 @@ integration test:
       fi
 
 build release binaries:
-  image: golang:1.24
+  image: golang:1.26
   stage: build
   parallel:
     matrix:

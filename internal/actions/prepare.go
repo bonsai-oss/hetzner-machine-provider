@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -181,31 +182,23 @@ func getServerClassification(server string) string {
 	return regexp.MustCompile(`\d+`).FindString(server)
 }
 
-// getAvailableServerTypesByLocation determines datacenters in provided location and get available server types
+// getAvailableServerTypesByLocation returns the server types that can be ordered in the provided location
 func getAvailableServerTypesByLocation(client *hcloud.Client, locationName string) ([]*hcloud.ServerType, error) {
-	datacenters, _, fetchDatacentersError := client.Datacenter.List(context.Background(), hcloud.DatacenterListOpts{})
-	if fetchDatacentersError != nil {
-		return nil, fetchDatacentersError
-	}
-	datacenters = helper.Filter(datacenters, func(datacenter *hcloud.Datacenter) bool {
-		return datacenter.Location.Name == locationName
-	})
-	if len(datacenters) == 0 || datacenters == nil {
-		return nil, fmt.Errorf("no datacenters found for location %s", locationName)
+	serverTypes, fetchServerTypesError := client.ServerType.All(context.Background())
+	if fetchServerTypesError != nil {
+		return nil, fetchServerTypesError
 	}
 
-	datacenter := datacenters[0]
-	if len(datacenter.ServerTypes.Available) == 0 {
+	availableServerTypes := helper.Filter(serverTypes, func(serverType *hcloud.ServerType) bool {
+		return slices.ContainsFunc(serverType.Locations, func(serverTypeLocation hcloud.ServerTypeLocation) bool {
+			return serverTypeLocation.Available && serverTypeLocation.Location != nil && serverTypeLocation.Location.Name == locationName
+		})
+	})
+	if len(availableServerTypes) == 0 {
 		return nil, fmt.Errorf("no server types available in %s", locationName)
 	}
 
-	return helper.Map(datacenter.ServerTypes.Available, func(availableServerType *hcloud.ServerType) *hcloud.ServerType {
-		serverType, _, getServerTypeError := client.ServerType.GetByID(context.Background(), availableServerType.ID)
-		if getServerTypeError != nil {
-			return nil
-		}
-		return serverType
-	}), nil
+	return availableServerTypes, nil
 }
 
 // imageSelection selects an image based on the image selector
